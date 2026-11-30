@@ -2324,15 +2324,756 @@ theorem finite_witness (b : ℤ) (pos : 0 < b) (notThree : b ≠ 3)
 
 end SoddyOffPlane
 
+private structure Eisenstein where
+  x : ℤ
+  y : ℤ
+deriving DecidableEq
+
+namespace Eisenstein
+
+private def ofInt (a : ℤ) : Eisenstein := ⟨a,0⟩
+private def zero : Eisenstein := ofInt 0
+private def one : Eisenstein := ofInt 1
+private def zeta : Eisenstein := ⟨0,1⟩
+private def zetaBar : Eisenstein := ⟨1,-1⟩
+private def add (a b : Eisenstein) : Eisenstein := ⟨a.x+b.x,a.y+b.y⟩
+private def neg (a : Eisenstein) : Eisenstein := ⟨-a.x,-a.y⟩
+private def sub (a b : Eisenstein) : Eisenstein := add a (neg b)
+private def mul (a b : Eisenstein) : Eisenstein :=
+  ⟨a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x+a.y*b.y⟩
+private def conj (a : Eisenstein) : Eisenstein := ⟨a.x+a.y,-a.y⟩
+private def norm (a : Eisenstein) : ℤ := a.x^2+a.x*a.y+a.y^2
+
+private instance eisensteinAdd : Add Eisenstein := ⟨add⟩
+private instance eisensteinMul : Mul Eisenstein := ⟨mul⟩
+private instance eisensteinSub : Sub Eisenstein := ⟨sub⟩
+
+private theorem eisenstein_hadd (a b : Eisenstein) : a + b = add a b := rfl
+private theorem eisenstein_hmul (a b : Eisenstein) : a * b = mul a b := rfl
+private theorem eisenstein_hsub (a b : Eisenstein) : a - b = sub a b := rfl
+
+
+theorem ext_coords {a b : Eisenstein} (hx : a.x = b.x) (hy : a.y = b.y) : a = b := by
+  cases a; cases b; congr
+
+theorem norm_nonneg (a : Eisenstein) : 0 ≤ norm a := by
+  unfold norm
+  nlinarith [sq_nonneg (2*a.x+a.y),sq_nonneg a.y]
+
+theorem norm_zero_iff (a : Eisenstein) : norm a = 0 ↔ a = zero := by
+  constructor
+  · intro n
+    unfold norm at n
+    have y : a.y^2 = 0 := by nlinarith [sq_nonneg (2*a.x+a.y),sq_nonneg a.y]
+    have hy : a.y = 0 := eq_zero_of_pow_eq_zero y
+    have x : a.x^2 = 0 := by simpa [hy] using n
+    exact ext_coords (eq_zero_of_pow_eq_zero x) hy
+  · rintro rfl
+    rfl
+
+theorem norm_pos {a : Eisenstein} (ne : a ≠ zero) : 0 < norm a :=
+  lt_of_le_of_ne (norm_nonneg a) (Ne.symm (mt (norm_zero_iff a).mp ne))
+
+theorem norm_mul (a b : Eisenstein) : norm (a * b) = norm a*norm b := by
+  simp [Eisenstein.eisenstein_hmul,norm,mul]
+  ring
+
+theorem norm_conj (a : Eisenstein) : norm (conj a) = norm a := by simp [norm,conj]; ring
+
+theorem norm_int (n : ℤ) : norm (ofInt n) = n^2 := by simp [norm,ofInt]
+
+theorem mul_conj (a : Eisenstein) : conj a * a = ofInt (norm a) := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,conj,mul,ofInt,norm] <;> ring
+
+theorem mul_comm' (a b : Eisenstein) : a * b = b * a := by apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,mul] <;> ring
+
+theorem mul_assoc' (a b c : Eisenstein) : (a * b) * c = a * (b * c) := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,mul] <;> ring
+
+theorem mul_add' (a b c : Eisenstein) : a * (b + c) = a * b + a * c := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,mul,add] <;> ring
+
+theorem mul_sub' (a b c : Eisenstein) : a * (b - c) = a * b - a * c := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,mul,sub,add,neg] <;> ring
+
+theorem one_mul' (a : Eisenstein) : one * a = a := by apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,mul,one,ofInt]
+
+theorem mul_one' (a : Eisenstein) : a * one = a := by rw [mul_comm',one_mul']
+
+theorem zero_mul' (a : Eisenstein) : zero * a = zero := by apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,mul,zero,ofInt]
+
+theorem add_zero' (a : Eisenstein) : a + zero = a := by apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,add,zero,ofInt]
+
+theorem neg_mul' (a b : Eisenstein) : neg a * b = neg (a * b) := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,mul,neg] <;> ring
+
+theorem unit_cases {a : Eisenstein} (h : norm a = 1) :
+    a = ⟨1,0⟩ ∨ a = ⟨-1,0⟩ ∨ a = ⟨0,1⟩ ∨ a = ⟨0,-1⟩ ∨ a = ⟨1,-1⟩ ∨ a = ⟨-1,1⟩ := by
+  obtain ⟨x,y⟩ := a
+  change x^2+x*y+y^2 = 1 at h
+  have xs : 3*x^2 ≤ 4 := by nlinarith only [h, sq_nonneg (x+2*y)]
+  have ys : 3*y^2 ≤ 4 := by nlinarith only [h, sq_nonneg (2*x+y)]
+  have bound (v : ℤ) (small : 3*v^2 ≤ 4) : -1 ≤ v ∧ v ≤ 1 := by
+    constructor
+    · by_contra! bad
+      have clash := mul_nonneg (show 0 ≤ -v-2 by omega) (show 0 ≤ -v by omega)
+      nlinarith only [small,clash,bad]
+    · by_contra! bad
+      have clash := mul_nonneg (show 0 ≤ v-2 by omega) (show 0 ≤ v by omega)
+      nlinarith only [small,clash,bad]
+  obtain ⟨x0,x1⟩ := bound x xs
+  obtain ⟨y0,y1⟩ := bound y ys
+  interval_cases x <;> interval_cases y <;> first | decide | norm_num at h
+
+theorem adjacent_units {a b : Eisenstein} (an : norm a = 1) (bn : norm b = 1)
+    (diff : norm (b - a) = 1) : b = a * zeta ∨ b = a * zetaBar := by
+  rcases unit_cases an with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases unit_cases bn with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    first | decide | norm_num [eisenstein_hsub,norm,sub,add,neg,mul,zeta,zetaBar] at diff
+
+theorem conjugate_sum (a b : Eisenstein) :
+    norm (a + zeta * b)+norm (a + zetaBar * b) = norm a+norm b+norm (a + b) := by
+  simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,norm,add,mul,zeta,zetaBar]
+  ring
+
+end Eisenstein
+
+
+namespace Eisenstein
+
+
+private structure Vector where
+  a : Eisenstein
+  b : Eisenstein
+deriving DecidableEq
+
+namespace Vector
+
+private def add (a b : Vector) : Vector := ⟨a.a + b.a,a.b + b.b⟩
+private instance vectorAdd : Add Vector := ⟨add⟩
+private theorem vector_hadd (a b : Vector) : a + b = add a b := rfl
+private def scale (z : Eisenstein) (v : Vector) : Vector := ⟨z * v.a,z * v.b⟩
+private def determinant (a b : Vector) : Eisenstein := a.a * b.b - a.b * b.a
+
+
+theorem ext_coords {a b : Vector} (ha : a.a = b.a) (hb : a.b = b.b) : a = b := by
+  cases a; cases b; congr
+
+theorem scale_scale (u v : Eisenstein) (p : Vector) :
+    scale u (scale v p) = scale (u * v) p := by
+  apply ext_coords <;> simp only [scale,mul_assoc']
+
+theorem scale_one (a : Vector) : scale one a = a := by
+  apply ext_coords <;> simp [scale,one_mul']
+
+theorem scale_add (u : Eisenstein) (a b : Vector) :
+    scale u (a + b) = scale u a + scale u b := by
+  apply ext_coords <;> simp [Eisenstein.Vector.vector_hadd,scale,add,mul_add']
+
+theorem det_scale_left (u : Eisenstein) (a b : Vector) :
+    determinant (scale u a) b = u * determinant a b := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,determinant,scale,mul,sub,Eisenstein.add,neg] <;> ring
+
+theorem det_scale_right (u : Eisenstein) (a b : Vector) :
+    determinant a (scale u b) = u * determinant a b := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,determinant,scale,mul,sub,Eisenstein.add,neg] <;> ring
+
+theorem det_self (a : Vector) : determinant a a = zero := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,determinant,mul,sub,Eisenstein.add,neg,zero,ofInt] <;> ring
+
+theorem cramer (a b p : Vector) :
+    scale (determinant a b) p = scale (determinant p b) a + scale (determinant a p) b := by
+  apply Eisenstein.Vector.ext_coords <;> apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,Eisenstein.Vector.vector_hadd,determinant,scale,mul,sub,add,Eisenstein.add,neg] <;> ring
+
+theorem unit_coordinates {a b p : Vector} (basis : norm (determinant a b) = 1)
+    (left : norm (determinant p b) = 1) (right : norm (determinant a p) = 1) :
+    ∃ u v : Eisenstein, norm u = 1 ∧ norm v = 1 ∧ p = scale u a + scale v b := by
+  let inv := conj (determinant a b)
+  refine ⟨inv * determinant p b, inv * determinant a p, ?_, ?_, ?_⟩
+  · simp [inv,norm_mul,norm_conj,basis,left]
+  · simp [inv,norm_mul,norm_conj,basis,right]
+  · have inverse : inv * determinant a b = one := by rw [show inv = conj _ from rfl,mul_conj,basis]; rfl
+    calc
+      p = scale inv (scale (determinant a b) p) := by rw [scale_scale,inverse,scale_one]
+      _ = _ := by rw [cramer,scale_add,scale_scale,scale_scale]
+
+theorem det_sum_coordinates (a b : Vector) (u v : Eisenstein) :
+    determinant (a + b) (scale u a + scale v b) = (v - u) * determinant a b := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,Eisenstein.Vector.vector_hadd,determinant,scale,mul,sub,add,Eisenstein.add,neg] <;> ring
+
+theorem opposite_options {a b p : Vector} (basis : norm (determinant a b) = 1)
+    (left : norm (determinant p b) = 1) (right : norm (determinant a p) = 1)
+    (sum : norm (determinant (a + b) p) = 1) :
+    ∃ u : Eisenstein, norm u = 1 ∧
+      (p = scale u (a + scale zeta b) ∨ p = scale u (a + scale zetaBar b)) := by
+  obtain ⟨u,v,un,vn,coordinates⟩ := unit_coordinates basis left right
+  rw [coordinates,det_sum_coordinates,norm_mul,basis,mul_one] at sum
+  refine ⟨u,un,?_⟩
+  rcases adjacent_units un vn sum with h | h
+  · left
+    rw [coordinates,h,scale_add,scale_scale]
+  · right
+    rw [coordinates,h,scale_add,scale_scale]
+
+theorem flip_norms {a b c d e : Vector}
+    (ab : norm (determinant a b) = 1) (cb : norm (determinant c b) = 1)
+    (ac : norm (determinant a c) = 1)
+    (db : norm (determinant d b) = 1) (ad : norm (determinant a d) = 1)
+    (cd : norm (determinant c d) = 1)
+    (eb : norm (determinant e b) = 1) (ae : norm (determinant a e) = 1)
+    (ce : norm (determinant c e) = 1) (different : determinant d e ≠ zero) :
+    norm d.a+norm e.a = norm a.a+norm b.a+norm c.a ∧
+    norm d.b+norm e.b = norm a.b+norm b.b+norm c.b := by
+  obtain ⟨u,v,un,vn,origin⟩ := unit_coordinates ab cb ac
+  let A := scale u a
+  let B := scale v b
+  have base : norm (determinant A B) = 1 := by
+    simp [A,B,det_scale_left,det_scale_right,norm_mul,un,vn,ab]
+  have locate (p : Vector) (pb : norm (determinant p b) = 1)
+      (ap : norm (determinant a p) = 1) (cp : norm (determinant c p) = 1) := by
+    apply opposite_options (a := A) (b := B) (p := p) base
+    · simp [B,det_scale_right,norm_mul,vn,pb]
+    · simp [A,det_scale_left,norm_mul,un,ap]
+    · exact origin ▸ cp
+  obtain ⟨r,rn,rd⟩ := locate d db ad cd
+  obtain ⟨s,sn,se⟩ := locate e eb ae ce
+  have excluded (q : Vector) (hd : d = scale r q) (he : e = scale s q) : False := by
+    apply different
+    rw [hd,he,det_scale_left,det_scale_right,det_self]
+    simp only [mul_comm' _ zero,zero_mul']
+  rcases rd with hd | hd <;> rcases se with he | he
+  · exact (excluded _ hd he).elim
+  · rw [hd,he,origin]
+    constructor
+    · simpa only [Eisenstein.Vector.vector_hadd,A,B,scale,add,norm_mul,un,vn,rn,sn,one_mul] using conjugate_sum A.a B.a
+    · simpa only [Eisenstein.Vector.vector_hadd,A,B,scale,add,norm_mul,un,vn,rn,sn,one_mul] using conjugate_sum A.b B.b
+  · rw [hd,he,origin]
+    constructor
+    · simpa only [Eisenstein.Vector.vector_hadd,A,B,scale,add,norm_mul,un,vn,rn,sn,one_mul] using
+        (add_comm (norm (A.a + zetaBar * B.a)) (norm (A.a + zeta * B.a))).trans
+          (conjugate_sum A.a B.a)
+    · simpa only [Eisenstein.Vector.vector_hadd,A,B,scale,add,norm_mul,un,vn,rn,sn,one_mul] using
+        (add_comm (norm (A.b + zetaBar * B.b)) (norm (A.b + zeta * B.b))).trans
+          (conjugate_sum A.b B.b)
+  · exact (excluded _ hd he).elim
+
+end Vector
+end Eisenstein
+
+
+namespace SoddyEisenstein
+
+open OMA.S_oeis_a046160 Eisenstein Eisenstein.Vector
+open scoped BigOperators
+
+private abbrev Config := Fin 4 → Eisenstein.Vector
+
+private def initial : Config :=
+  ![⟨one,zero⟩, ⟨zero,one⟩, ⟨one,one⟩, ⟨zeta,one⟩]
+
+private def Valid (c : Config) : Prop :=
+  ∀ i j : Fin 4, i ≠ j → norm (determinant (c i) (c j)) = 1
+
+private def FlipAt (i : Fin 4) (c d : Config) : Prop :=
+  Valid c ∧ Valid d ∧ (∀ j : Fin 4, j ≠ i → d j = c j) ∧
+    determinant (c i) (d i) ≠ zero
+
+private def Reorders (c d : Config) : Prop :=
+  ∃ (p : Equiv.Perm (Fin 4)) (u : Fin 4 → Eisenstein),
+    ∀ i : Fin 4, norm (u i) = 1 ∧ d i = scale (u i) (c (p i))
+
+private inductive Reachable : Config → Prop
+  | initial : Reachable initial
+  | flip {c d : Config} {i : Fin 4} : Reachable c → FlipAt i c d → Reachable d
+  | reorder {c d : Config} : Reachable c → Reorders c d → Reachable d
+
+private def siteIndex (i : Fin 4) : Fin 5 := ⟨i.val+1, by omega⟩
+
+private theorem site_injective : Function.Injective siteIndex := by
+  intro i j identical
+  have h := congrArg Fin.val identical
+  apply Fin.ext
+  change i.val+1 = j.val+1 at h
+  omega
+
+private theorem site_ne_zero (i : Fin 4) : siteIndex i ≠ 0 := by
+  intro h
+  have val := congrArg Fin.val h
+  change i.val+1 = 0 at val
+  omega
+
+private def bend (v : Eisenstein.Vector) : ℤ := norm v.a+norm v.b+1
+private def height (v : Eisenstein.Vector) : ℤ := norm v.a-norm v.b
+
+private theorem norm_sum_flip {i : Fin 4} {c d : Config} (step : FlipAt i c d) :
+    norm (c i).a+norm (d i).a = (∑ j : Fin 4, norm (c j).a)-norm (c i).a ∧
+    norm (c i).b+norm (d i).b = (∑ j : Fin 4, norm (c j).b)-norm (c i).b := by
+  obtain ⟨hc,hd,same,diff⟩ := step
+  have separation : ∀ k : Fin 4,
+      k+1 ≠ k ∧ k+2 ≠ k ∧ k+3 ≠ k ∧ k+1 ≠ k+2 ∧ k+1 ≠ k+3 ∧ k+2 ≠ k+3 := by
+    decide +kernel
+  obtain ⟨h1,h2,h3,h12,h13,h23⟩ := separation i
+  have h := flip_norms (a := c (i+1)) (b := c (i+2)) (c := c (i+3)) (d := c i) (e := d i)
+    (hc _ _ h12) (hc _ _ h23.symm) (hc _ _ h13)
+    (hc _ _ h2.symm) (hc _ _ h1) (hc _ _ h3)
+    (by rw [← same _ h2]; exact hd _ _ h2.symm)
+    (by rw [← same _ h1]; exact hd _ _ h1)
+    (by rw [← same _ h3]; exact hd _ _ h3)
+    diff
+  have slots : ∀ k : Fin 4, (Finset.univ.erase k : Finset (Fin 4)) = {k+1,k+2,k+3} := by decide +kernel
+  have sumOthers (f : Fin 4 → ℤ) :
+      (∑ j : Fin 4, f j)-f i = f (i+1)+f (i+2)+f (i+3) := by
+    have remove := Finset.sum_erase_add (s := Finset.univ) f (Finset.mem_univ i)
+    rw [slots i,Finset.sum_insert (by simp [h12,h13]),Finset.sum_pair h23] at remove
+    omega
+  rw [sumOthers, sumOthers]
+  exact h
+
+private theorem column_sum (c : Column) :
+    c 0+c 1+c 2+c 3+c 4 = c 0+∑ j : Fin 4, c (siteIndex j) := by
+  rw [Fin.sum_univ_four]
+  change c 0+c 1+c 2+c 3+c 4 = c 0+(c 1+c 2+c 3+c 4)
+  ring
+
+private theorem flip_at_self (c : Column) (i : Fin 5) :
+    reflect c i i = c 0+c 1+c 2+c 3+c 4-2*c i := by simp [reflect]
+
+private theorem flip_at_other (c : Column) {i j : Fin 5} (h : j ≠ i) :
+    reflect c i j = c j := by simp [reflect,h]
+
+private def Modelled (c : Config) : Prop :=
+  ∃ (w : List (Fin 5)) (permutation : Equiv.Perm (Fin 4)),
+    columnAfter bends w 0 = -1 ∧ columnAfter weightedHeights w 0 = 0 ∧
+    ∀ i : Fin 4,
+      columnAfter bends w (siteIndex (permutation i)) = bend (c i) ∧
+      columnAfter weightedHeights w (siteIndex (permutation i)) = height (c i)
+
+theorem model_of_reachable {c : Config} (reach : Reachable c) : Modelled c := by
+  induction reach with
+  | initial =>
+    refine ⟨[],Equiv.refl _,by decide +kernel,by decide +kernel,?_⟩
+    decide +kernel
+  | @reorder c d previous reorder old =>
+    obtain ⟨w,p,outerB,outerH,here⟩ := old
+    obtain ⟨q,u,rep⟩ := reorder
+    refine ⟨w,q.trans p,outerB,outerH,fun i => ?_⟩
+    rcases rep i with ⟨unit,eq⟩
+    simpa [eq,bend,height,scale,norm_mul,unit,one_mul] using here (q i)
+  | @flip c d i previous step old =>
+    obtain ⟨w,p,outerB,outerH,here⟩ := old
+    let changed := siteIndex (p i)
+    have notOuter : (0 : Fin 5) ≠ changed := (site_ne_zero (p i)).symm
+    let C := columnAfter bends w
+    let H := columnAfter weightedHeights w
+    have bsum : (∑ j : Fin 4, C (siteIndex j)) = ∑ j : Fin 4, bend (c j) := by
+      rw [← Equiv.sum_comp p (fun j : Fin 4 => C (siteIndex j))]
+      exact Finset.sum_congr rfl (fun j _ => (here j).1)
+    have hsum : (∑ j : Fin 4, H (siteIndex j)) = ∑ j : Fin 4, height (c j) := by
+      rw [← Equiv.sum_comp p (fun j : Fin 4 => H (siteIndex j))]
+      exact Finset.sum_congr rfl (fun j _ => (here j).2)
+    refine ⟨changed::w,p, ?_, ?_, ?_⟩
+    · simpa [columnAfter,flip_at_other _ notOuter] using outerB
+    · simpa [columnAfter,flip_at_other _ notOuter] using outerH
+    · intro j
+      by_cases eq : j = i
+      · subst j
+        have norms := norm_sum_flip step
+        have cb : C changed = bend (c i) := (here i).1
+        have ch : H changed = height (c i) := (here i).2
+        change reflect C changed changed = bend (d i) ∧
+          reflect H changed changed = height (d i)
+        rw [flip_at_self,column_sum,bsum,cb,flip_at_self,column_sum,hsum,ch]
+        rw [show C 0 = -1 from outerB,show H 0 = 0 from outerH]
+        simp only [bend,height,Finset.sum_add_distrib,Finset.sum_sub_distrib,Finset.sum_const,Finset.card_univ,
+          Fintype.card_fin,nsmul_eq_mul]
+        omega
+      · have other : siteIndex (p j) ≠ changed := fun h => eq (p.injective (site_injective h))
+        have same := step.2.2.1 j eq
+        simpa [columnAfter,flip_at_other _ other,same] using here j
+
+theorem reaches_bend {c : Config} (r : Reachable c) (i : Fin 4) (unequal : height (c i) ≠ 0) :
+    occursOffPlane (bend (c i)) := by
+  obtain ⟨w,p,_,_,h⟩ := model_of_reachable r
+  exact ⟨w,siteIndex (p i),(h i).1,(h i).2 ▸ unequal⟩
+
+end SoddyEisenstein
+
+
+namespace SoddyEisenstein
+
+open OMA.S_oeis_a046160 Eisenstein Eisenstein.Vector
+
+private def mapConfig (f : Eisenstein.Vector → Eisenstein.Vector) (c : Config) : Config :=
+  fun i => f (c i)
+
+private def translate (u : Eisenstein) (x : Eisenstein.Vector) : Eisenstein.Vector :=
+  ⟨x.a + u * x.b,x.b⟩
+
+private def swap (x : Eisenstein.Vector) : Eisenstein.Vector :=
+  ⟨x.b,x.a⟩
+
+private theorem translate_det (u : Eisenstein) (x y : Eisenstein.Vector) :
+    determinant (translate u x) (translate u y) = determinant x y := by
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,translate,determinant,Eisenstein.add,mul,sub,neg] <;> ring
+
+private theorem translate_scale (u z : Eisenstein) (x : Eisenstein.Vector) :
+    translate u (scale z x) = scale z (translate u x) := by
+  apply Eisenstein.Vector.ext_coords <;> apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,translate,scale,Eisenstein.add,mul] <;> ring
+
+private theorem swap_det_norm (x y : Eisenstein.Vector) :
+    norm (determinant (swap x) (swap y)) = norm (determinant x y) := by
+  simp [Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,swap,determinant,Eisenstein.norm,Eisenstein.add,mul,sub,neg]
+  ring
+
+private theorem swap_scale (z : Eisenstein) (x : Eisenstein.Vector) :
+    swap (scale z x) = scale z (swap x) := by rfl
+
+private theorem transport (f : Eisenstein.Vector → Eisenstein.Vector)
+    (det : ∀ x y, norm (determinant (f x) (f y)) = norm (determinant x y))
+    (scales : ∀ z x, f (scale z x) = scale z (f x))
+    (seed : Reachable (mapConfig f initial)) {c : Config} (reach : Reachable c) :
+    Reachable (mapConfig f c) := by
+  induction reach with
+  | initial => exact seed
+  | @flip c d i previous step ih =>
+    obtain ⟨validC,validD,same,different⟩ := step
+    refine Reachable.flip ih (i := i) ⟨?_,?_,?_,?_⟩
+    · intro j k ne
+      simpa [mapConfig,det] using validC j k ne
+    · intro j k ne
+      simpa [mapConfig,det] using validD j k ne
+    · intro j ne
+      rw [mapConfig,mapConfig,same j ne]
+    · intro eq
+      have vanish : norm (determinant (c i) (d i)) = 0 := by
+        rw [← det, show determinant (f (c i)) (f (d i)) = zero from eq]
+        rfl
+      exact different ((norm_zero_iff _).mp vanish)
+  | @reorder c d previous reorder ih =>
+    obtain ⟨p,u,pointwise⟩ := reorder
+    refine Reachable.reorder ih ⟨p,u,fun i => ⟨(pointwise i).1,?_⟩⟩
+    simp only [mapConfig,(pointwise i).2,scales]
+
+private theorem translates_compose (u v : Eisenstein) (x : Eisenstein.Vector) :
+    translate (u + v) x = translate u (translate v x) := by
+  apply Eisenstein.Vector.ext_coords <;> apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,translate,Eisenstein.add,mul] <;> ring
+
+private theorem translate_zero (x : Eisenstein.Vector) : translate zero x = x := by
+  apply Vector.ext_coords
+  · simp [translate,zero_mul',add_zero']
+  · rfl
+
+private theorem join_translations (u v : Eisenstein)
+    (first : Reachable (mapConfig (translate u) initial))
+    (second : Reachable (mapConfig (translate v) initial)) :
+    Reachable (mapConfig (translate (u + v)) initial) := by
+  have result := transport (translate u) (fun x y => congrArg norm (translate_det u x y))
+    (translate_scale u) first second
+  have same : mapConfig (translate (u + v)) initial =
+      mapConfig (translate u) (mapConfig (translate v) initial) := by
+    funext i
+    exact translates_compose u v (initial i)
+  rw [same]
+  exact result
+
+private theorem integer_translations (g : Eisenstein)
+    (forward : Reachable (mapConfig (translate g) initial))
+    (backward : Reachable (mapConfig (translate (neg g)) initial)) (n : ℤ) :
+    Reachable (mapConfig (translate (ofInt n * g)) initial) := by
+  induction n using Int.induction_on with
+  | zero =>
+    change Reachable (mapConfig (translate (zero * g)) initial)
+    have same : mapConfig (translate zero) initial = initial := by
+      funext i
+      exact translate_zero (initial i)
+    rw [zero_mul',same]
+    exact Reachable.initial
+  | succ k ih =>
+    have step : ofInt ((k : ℤ)+1) * g = g + ofInt k * g := by
+      apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,ofInt,mul,Eisenstein.add] <;> ring
+    rw [step]
+    exact join_translations g _ forward ih
+  | pred k ih =>
+    have step : ofInt (-(k : ℤ)-1) * g = neg g + ofInt (-(k : ℤ)) * g := by
+      apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,ofInt,mul,Eisenstein.add,neg] <;> ring
+    rw [step]
+    exact join_translations (neg g) _ backward ih
+
+private def path_swap_config1 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨0,0⟩,⟨1,0⟩⟩, ⟨⟨1,0⟩,⟨1,0⟩⟩, ⟨⟨1,0⟩,⟨0,1⟩⟩]
+
+private def path_swap_permutation : Equiv.Perm (Fin 4) where
+  toFun := ![1, 0, 2, 3]
+  invFun := ![1, 0, 2, 3]
+  left_inv := by decide +kernel
+  right_inv := by decide +kernel
+
+private theorem path_swap : Reachable (mapConfig (swap) initial) := by
+  have state1 : Reachable path_swap_config1 := Reachable.flip Reachable.initial (i := 3) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  exact Reachable.reorder state1 ⟨path_swap_permutation,![⟨1,0⟩, ⟨1,0⟩, ⟨1,0⟩, ⟨1,0⟩],by decide +kernel⟩
+
+private def path_plus_zeta_config1 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨-1,2⟩,⟨0,1⟩⟩, ⟨⟨1,0⟩,⟨1,0⟩⟩, ⟨⟨0,1⟩,⟨1,0⟩⟩]
+
+private def path_plus_zeta_config2 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨-1,2⟩,⟨0,1⟩⟩, ⟨⟨-2,2⟩,⟨0,1⟩⟩, ⟨⟨0,1⟩,⟨1,0⟩⟩]
+
+private def path_plus_zeta_permutation : Equiv.Perm (Fin 4) where
+  toFun := ![0, 3, 1, 2]
+  invFun := ![0, 2, 3, 1]
+  left_inv := by decide +kernel
+  right_inv := by decide +kernel
+
+private theorem path_plus_zeta : Reachable (mapConfig (translate zeta) initial) := by
+  have state1 : Reachable path_plus_zeta_config1 := Reachable.flip Reachable.initial (i := 1) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  have state2 : Reachable path_plus_zeta_config2 := Reachable.flip state1 (i := 2) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  exact Reachable.reorder state2 ⟨path_plus_zeta_permutation,![⟨1,0⟩, ⟨1,0⟩, ⟨1,-1⟩, ⟨1,-1⟩],by decide +kernel⟩
+
+private def path_plus_one_config1 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨-1,2⟩,⟨0,1⟩⟩, ⟨⟨1,0⟩,⟨1,0⟩⟩, ⟨⟨0,1⟩,⟨1,0⟩⟩]
+
+private def path_plus_one_config2 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨-1,2⟩,⟨0,1⟩⟩, ⟨⟨1,0⟩,⟨1,0⟩⟩, ⟨⟨2,-2⟩,⟨1,-1⟩⟩]
+
+private def path_plus_one_permutation : Equiv.Perm (Fin 4) where
+  toFun := ![0, 2, 3, 1]
+  invFun := ![0, 3, 1, 2]
+  left_inv := by decide +kernel
+  right_inv := by decide +kernel
+
+private theorem path_plus_one : Reachable (mapConfig (translate one) initial) := by
+  have state1 : Reachable path_plus_one_config1 := Reachable.flip Reachable.initial (i := 1) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  have state2 : Reachable path_plus_one_config2 := Reachable.flip state1 (i := 3) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  exact Reachable.reorder state2 ⟨path_plus_one_permutation,![⟨1,0⟩, ⟨1,0⟩, ⟨0,1⟩, ⟨1,-1⟩],by decide +kernel⟩
+
+private def path_minus_one_config1 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨0,0⟩,⟨1,0⟩⟩, ⟨⟨0,1⟩,⟨1,-1⟩⟩, ⟨⟨0,1⟩,⟨1,0⟩⟩]
+
+private def path_minus_one_config2 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨0,0⟩,⟨1,0⟩⟩, ⟨⟨0,1⟩,⟨1,-1⟩⟩, ⟨⟨0,1⟩,⟨0,-1⟩⟩]
+
+private def path_minus_one_permutation : Equiv.Perm (Fin 4) where
+  toFun := ![0, 3, 1, 2]
+  invFun := ![0, 2, 3, 1]
+  left_inv := by decide +kernel
+  right_inv := by decide +kernel
+
+private theorem path_minus_one : Reachable (mapConfig (translate (neg one)) initial) := by
+  have state1 : Reachable path_minus_one_config1 := Reachable.flip Reachable.initial (i := 2) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  have state2 : Reachable path_minus_one_config2 := Reachable.flip state1 (i := 3) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  exact Reachable.reorder state2 ⟨path_minus_one_permutation,![⟨1,0⟩, ⟨-1,1⟩, ⟨1,0⟩, ⟨0,1⟩],by decide +kernel⟩
+
+private def path_minus_zeta_config1 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨0,0⟩,⟨1,0⟩⟩, ⟨⟨1,0⟩,⟨1,0⟩⟩, ⟨⟨1,0⟩,⟨0,1⟩⟩]
+
+private def path_minus_zeta_config2 : Config := ![⟨⟨1,0⟩,⟨0,0⟩⟩, ⟨⟨0,0⟩,⟨1,0⟩⟩, ⟨⟨1,0⟩,⟨-1,1⟩⟩, ⟨⟨1,0⟩,⟨0,1⟩⟩]
+
+private def path_minus_zeta_permutation : Equiv.Perm (Fin 4) where
+  toFun := ![0, 2, 3, 1]
+  invFun := ![0, 3, 1, 2]
+  left_inv := by decide +kernel
+  right_inv := by decide +kernel
+
+private theorem path_minus_zeta : Reachable (mapConfig (translate (neg zeta)) initial) := by
+  have state1 : Reachable path_minus_zeta_config1 := Reachable.flip Reachable.initial (i := 3) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  have state2 : Reachable path_minus_zeta_config2 := Reachable.flip state1 (i := 2) (by
+    unfold FlipAt Valid
+    decide +kernel)
+  exact Reachable.reorder state2 ⟨path_minus_zeta_permutation,![⟨1,0⟩, ⟨0,-1⟩, ⟨1,-1⟩, ⟨1,0⟩],by decide +kernel⟩
+
+
+theorem every_translation (u : Eisenstein) : Reachable (mapConfig (translate u) initial) := by
+  obtain ⟨a,b⟩ := u
+  have ar := integer_translations one path_plus_one path_minus_one a
+  have br := integer_translations zeta path_plus_zeta path_minus_zeta b
+  have eq : ofInt a * one + ofInt b * zeta = (⟨a,b⟩ : Eisenstein) := by
+    apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,ofInt,one,zeta,mul,Eisenstein.add]
+  have result := join_translations _ _ ar br
+  rwa [eq] at result
+
+theorem translated_reachable (u : Eisenstein) {c : Config} (h : Reachable c) :
+    Reachable (mapConfig (translate u) c) :=
+  transport _ (fun x y => congrArg norm (translate_det u x y)) (translate_scale u) (every_translation u) h
+
+theorem swapped_reachable {c : Config} (h : Reachable c) : Reachable (mapConfig swap c) :=
+  transport swap swap_det_norm swap_scale path_swap h
+
+theorem norm_plus_two (u : Eisenstein) (distinct : norm u ≠ 1) :
+    occursOffPlane (norm u+2) := by
+  let c := mapConfig (translate u) initial
+  have slot : c 1 = ⟨u,one⟩ := by
+    apply Vector.ext_coords
+    · change Eisenstein.add zero (u * one) = u
+      rw [mul_one']
+      apply Eisenstein.ext_coords <;> simp [zero,ofInt,Eisenstein.add]
+    · rfl
+  have oneNorm : norm one = 1 := by decide +kernel
+  have ht : height (c 1) ≠ 0 := by
+    rw [slot]
+    change norm u-norm one ≠ 0
+    rwa [oneNorm,sub_ne_zero]
+  have result : occursOffPlane (bend (c 1)) := reaches_bend (every_translation u) 1 ht
+  rw [slot] at result
+  change occursOffPlane (norm u+norm one+1) at result
+  rw [oneNorm,add_assoc] at result
+  exact result
+
+end SoddyEisenstein
+
+
+namespace Eisenstein
+
+
+private def nearest (a d : ℤ) : ℤ := (2*a+d)/(2*d)
+
+private theorem nearest_bounds {a d : ℤ} (pos : 0 < d) :
+    -d ≤ 2*(a-d*nearest a d) ∧ 2*(a-d*nearest a d) ≤ d := by
+  have denominator : 0 < 2*d := by omega
+  have nonnegative := Int.emod_nonneg (2*a+d) denominator.ne'
+  have upper := Int.emod_lt_of_pos (2*a+d) denominator
+  have division := Int.emod_add_mul_ediv (2*a+d) (2*d)
+  change (2*a+d)%(2*d)+(2*d)*nearest a d = 2*a+d at division
+  rw [show (2*d)*nearest a d = 2*(d*nearest a d) by ring] at division
+  omega
+
+theorem has_remainder (a b : Eisenstein) (positive : 0 < norm b) :
+    ∃ q : Eisenstein, norm (a - q * b) < norm b := by
+  let D := norm b
+  let w := conj b * a
+  let q : Eisenstein := ⟨nearest w.x D, nearest w.y D⟩
+  let u := w.x-D*q.x
+  let v := w.y-D*q.y
+  have ux : -D ≤ 2*u ∧ 2*u ≤ D := nearest_bounds positive
+  have vx : -D ≤ 2*v ∧ 2*v ≤ D := nearest_bounds positive
+  have multiply_u := mul_nonneg (show 0 ≤ D-2*u by omega) (show 0 ≤ D+2*u by omega)
+  have multiply_v := mul_nonneg (show 0 ≤ D-2*v by omega) (show 0 ≤ D+2*v by omega)
+  have upper : 4*(u^2+u*v+v^2) ≤ 3*D^2 := by
+    nlinarith only [multiply_u,multiply_v,sq_nonneg (u-v)]
+  have square : 0 < D^2 := sq_pos_of_pos positive
+  have shape : conj b * (a - q * b) = ⟨u,v⟩ := by
+    apply Eisenstein.ext_coords <;> simp only [Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,u,v,w,D,conj,mul,norm,sub,add,neg] <;> ring
+  have small : norm (a - q * b)*D < D*D := calc
+    _ = norm (conj b * (a - q * b)) := by rw [norm_mul,norm_conj]; ac_rfl
+    _ = u^2+u*v+v^2 := congrArg norm shape
+    _ < D*D := by nlinarith only [upper,square]
+  refine ⟨q,?_⟩
+  by_contra! big
+  have nonnegative := mul_nonneg (sub_nonneg.mpr big) positive.le
+  nlinarith only [small,nonnegative]
+
+private def Primitive (a b : Eisenstein) : Prop :=
+  ∃ c d : Eisenstein, c * a + d * b = one
+
+theorem primitive_remainder {a b : Eisenstein} (primitive : Primitive a b) (q : Eisenstein) :
+    Primitive b (a - q * b) := by
+  obtain ⟨u,v,bezout⟩ := primitive
+  refine ⟨v + u * q,u,?_⟩
+  rw [← bezout]
+  apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,Eisenstein.add,mul,sub,neg] <;> ring
+
+theorem unit_of_primitive_zero {a : Eisenstein} (primitive : Primitive a zero) :
+    norm a = 1 := by
+  obtain ⟨u,v,bezout⟩ := primitive
+  rw [mul_comm' v zero,zero_mul',add_zero'] at bezout
+  have equal := congrArg norm bezout
+  have normOne : norm one = 1 := by decide +kernel
+  rw [norm_mul,normOne] at equal
+  have nU0 := norm_nonneg u
+  have nA0 := norm_nonneg a
+  have positiveU : 0 < norm u := by
+    by_contra! small
+    rw [show norm u = 0 by omega,zero_mul] at equal
+    omega
+  have positiveA : 0 < norm a := by
+    by_contra! small
+    rw [show norm a = 0 by omega,mul_zero] at equal
+    omega
+  have upper := mul_le_mul_of_nonneg_right (show 1 ≤ norm u by omega) nA0
+  rw [one_mul,equal] at upper
+  omega
+
+end Eisenstein
+
+namespace SoddyEisenstein
+
+open OMA.S_oeis_a046160 Eisenstein Eisenstein.Vector
+
+private def Presented (point : Eisenstein.Vector) : Prop :=
+  ∃ (c : Config) (i : Fin 4), Reachable c ∧ c i = point
+
+private theorem present_unit (u : Eisenstein) (unit : norm u = 1) :
+    Presented ⟨u,zero⟩ := by
+  let weights : Fin 4 → Eisenstein := fun i => if i = 0 then u else one
+  let c : Config := fun i => scale (weights i) (initial i)
+  have unitOne : norm one = 1 := by decide +kernel
+  have reachable : Reachable c := Reachable.reorder Reachable.initial
+    ⟨Equiv.refl _,weights,fun i => ⟨by by_cases eq : i = 0 <;> simp [weights,eq,unit,unitOne],rfl⟩⟩
+  refine ⟨c,0,reachable,?_⟩
+  change scale u ⟨one,zero⟩ = ⟨u,zero⟩
+  apply Vector.ext_coords
+  · exact mul_one' u
+  · rw [show (scale u ⟨one,zero⟩).b = u * zero from rfl,mul_comm' u zero,zero_mul']
+
+theorem present_primitive (a b : Eisenstein) (primitive : Primitive a b) : Presented ⟨a,b⟩ := by
+  suffices goal : ∀ (n : ℕ) (x y : Eisenstein), (norm y).toNat = n → Primitive x y →
+      Presented ⟨x,y⟩ from goal _ _ _ rfl primitive
+  intro n
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    intro x y measure p
+    by_cases zy : y = zero
+    · subst y
+      exact present_unit x (unit_of_primitive_zero p)
+    · have pos := norm_pos zy
+      obtain ⟨q,small⟩ := has_remainder x y pos
+      let r := x - q * y
+      have smaller : (norm r).toNat < n := by change norm r < norm y at small; omega
+      obtain ⟨c,i,reach,slot⟩ := ih _ smaller y r rfl (primitive_remainder p q)
+      refine ⟨mapConfig (translate q) (mapConfig swap c),i,
+        translated_reachable q (swapped_reachable reach),?_⟩
+      change translate q (swap (c i)) = ⟨x,y⟩
+      rw [slot]
+      apply Eisenstein.Vector.ext_coords <;> apply Eisenstein.ext_coords <;> simp [Eisenstein.eisenstein_hadd,Eisenstein.eisenstein_hmul,Eisenstein.eisenstein_hsub,translate,swap,r,Eisenstein.add,Eisenstein.sub,Eisenstein.mul,Eisenstein.neg] <;> ring
+
+theorem primitive_norm {a b : Eisenstein} (primitive : Primitive a b) (unequal : norm a ≠ norm b) :
+    occursOffPlane (norm a+norm b+1) := by
+  obtain ⟨c,i,reach,slot⟩ := present_primitive a b primitive
+  have ht : height (c i) ≠ 0 := by rw [slot]; exact sub_ne_zero.mpr unequal
+  have result := reaches_bend reach i ht
+  rw [slot] at result
+  exact result
+
+end SoddyEisenstein
+
 namespace OMA.R_oeis_a046160_R2
 
 open OMA.S_oeis_a046160
 
-/-- The larger bends in residue class zero. -/
-def H1 : Prop := ∀ b : ℤ, 3000 < b → b%3 = 0 → occursOffPlane b
+/-- The larger bends in residue class zero come from coprime Eisenstein pairs
+whose norms differ. The first two equations are the two coordinates of a
+Bezout identity in the basis with zeta squared equal to zeta minus one. -/
+def H1 : Prop := ∀ b : ℤ, 3000 < b → b%3 = 0 →
+  ∃ x y z w r s t u : ℤ,
+    r*x - s*y + t*z - u*w = 1 ∧
+    r*y + s*x + s*y + t*w + u*z + u*w = 0 ∧
+    x^2 + x*y + y^2 ≠ z^2 + z*w + w^2 ∧
+    (x^2 + x*y + y^2) + (z^2 + z*w + w^2) + 1 = b
 
-/-- The larger bends in residue class two. -/
-def H2 : Prop := ∀ b : ℤ, 3000 < b → b%3 = 2 → occursOffPlane b
+/-- The larger bends in residue class two satisfy the same arithmetic condition. -/
+def H2 : Prop := ∀ b : ℤ, 3000 < b → b%3 = 2 →
+  ∃ x y z w r s t u : ℤ,
+    r*x - s*y + t*z - u*w = 1 ∧
+    r*y + s*x + s*y + t*w + u*z + u*w = 0 ∧
+    x^2 + x*y + y^2 ≠ z^2 + z*w + w^2 ∧
+    (x^2 + x*y + y^2) + (z^2 + z*w + w^2) + 1 = b
 
 theorem main : H1 → H2 → type_of% @OMA.S_oeis_a046160.main := by
   intro largeZero largeTwo b
@@ -2341,6 +3082,15 @@ theorem main : H1 → H2 → type_of% @OMA.S_oeis_a046160.main := by
   · rintro ⟨positive,notThree,allowed⟩
     by_cases small : b ≤ 3000
     · exact SoddyOffPlane.finite_witness b positive notThree small allowed
-    · exact allowed.elim (largeZero b (lt_of_not_ge small)) (largeTwo b (lt_of_not_ge small))
+    · obtain ⟨x,y,z,w,r,s,t,u,hx,hy,unequal,equals⟩ :=
+        allowed.elim (largeZero b (lt_of_not_ge small)) (largeTwo b (lt_of_not_ge small))
+      have primitive : Eisenstein.Primitive ⟨x,y⟩ ⟨z,w⟩ := by
+        refine ⟨⟨r,s⟩,⟨t,u⟩,Eisenstein.ext_coords ?_ ?_⟩
+        · change (r*x-s*y)+(t*z-u*w) = 1
+          linarith only [hx]
+        · change (r*y+s*x+s*y)+(t*w+u*z+u*w) = 0
+          linarith only [hy]
+      rw [← equals]
+      exact SoddyEisenstein.primitive_norm primitive unequal
 
 end OMA.R_oeis_a046160_R2
