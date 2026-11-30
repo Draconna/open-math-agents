@@ -2324,7 +2324,7 @@ theorem finite_witness (b : ℤ) (pos : 0 < b) (notThree : b ≠ 3)
 
 end SoddyOffPlane
 
-namespace OMA.R_oeis_a046160_R1
+namespace OMA.R_oeis_a046160_R2
 
 open OMA.S_oeis_a046160
 
@@ -2343,4 +2343,4 @@ theorem main : H1 → H2 → type_of% @OMA.S_oeis_a046160.main := by
     · exact SoddyOffPlane.finite_witness b positive notThree small allowed
     · exact allowed.elim (largeZero b (lt_of_not_ge small)) (largeTwo b (lt_of_not_ge small))
 
-end OMA.R_oeis_a046160_R1
+end OMA.R_oeis_a046160_R2
